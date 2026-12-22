@@ -191,8 +191,8 @@ export function MatchmakingShell({
         return {
           seatNumber: 1,
           member: {
-            userId: DEMO_CURRENT_USER.userId,
-            name: DEMO_CURRENT_USER.name,
+            userId: currentUser?.userId ?? DEMO_CURRENT_USER.userId,
+            name: currentUser?.name ?? DEMO_CURRENT_USER.name,
             role: 'LEADER',
             status: 'IN_FOCUS',
           },
@@ -203,7 +203,7 @@ export function MatchmakingShell({
         member: DEMO_SIMULATED_PEERS[idx - 1],
       };
     });
-  }, [isSearching, isMatched, seatsCount]);
+  }, [currentUser?.name, currentUser?.userId, isSearching, isMatched, seatsCount]);
 
   const fallbackRemainingSec = fallbackOffer
     ? Math.max(0, Math.ceil((fallbackOffer.expiresAt - nowMs) / 1000))
@@ -271,10 +271,21 @@ export function MatchmakingShell({
     setSubmitError(null);
   }
 
-  function handleFillBots(): void {
+  async function handleFillBots(): Promise<void> {
     const client = clientRef.current;
+    if (!client) return;
     if (client instanceof FakeRealtimeClient) {
       client.fillWithBotsForDemo();
+      return;
+    }
+    const maybeBotClient = client as RealtimeClient & {
+      fillWithBots?: () => Promise<{ ok: true; data: { podId: string } } | { ok: false; error: { code: import('@syncpod/shared').ErrorCode; message: string } }>;
+    };
+    if (typeof maybeBotClient.fillWithBots === 'function') {
+      const ack = await maybeBotClient.fillWithBots();
+      if (!ack.ok) {
+        setSubmitError(getErrorCopy(ack.error.code).message);
+      }
     }
   }
 
@@ -683,7 +694,7 @@ export function MatchmakingShell({
                         <button
                           type="button"
                           disabled={isDisconnected}
-                          onClick={handleFillBots}
+                          onClick={() => void handleFillBots()}
                           className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-active bg-surface-elevated px-4 py-2 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Bot className="h-4 w-4 text-primary" aria-hidden="true" />

@@ -1,7 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { db } from '@syncpod/db';
 import { getEnv } from './env.js';
 import { acquireInstanceLock } from './lock/instance-lock.js';
 import { createRealtimeServer } from './server.js';
+
+// Load monorepo root .env when running from apps/realtime without overriding shell env vars.
+const rootEnvPath = path.resolve(process.cwd(), '../../.env');
+if (fs.existsSync(rootEnvPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(rootEnvPath);
+}
 
 const env = getEnv();
 

@@ -397,6 +397,14 @@ export async function createRealtimeServer(
       safeAck(ack, res);
     });
 
+    // D8: Strictly gated to DEMO_MODE=true on server; returns FORBIDDEN otherwise.
+    (socket as unknown as {
+      on: (ev: string, fn: (payload: unknown, ack?: (res: Ack<{ podId: string }>) => void) => void) => void;
+    }).on('demo:fill-bots', async (_rawPayload, ack) => {
+      const res = await matchService.fillWithBots(userId);
+      safeAck(ack, res);
+    });
+
     socket.on('disconnect', () => {
       void podManager.handleSocketDisconnect(userId, socket.id);
     });

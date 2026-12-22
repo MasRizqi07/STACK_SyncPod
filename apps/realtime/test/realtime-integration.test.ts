@@ -148,6 +148,7 @@ describe('Realtime server end-to-end Socket.IO + Yjs integration (Phases 4 to 8)
       { id: 'outsider', email: 'out@demo.syncpod.local', name: 'Outsider', universityName: 'ITATS' },
     ]);
 
+    const fixedNow = new Date('2026-12-22T07:00:00.000Z').getTime(); // 14:00 WIB
     const server = await createRealtimeServer({
       port: 0,
       webOrigin: 'http://localhost:3000',
@@ -158,6 +159,7 @@ describe('Realtime server end-to-end Socket.IO + Yjs integration (Phases 4 to 8)
       geminiMock: true,
       matchIntervalMs: 0,
       yjsPersistDebounceMs: 50,
+      now: () => fixedNow,
     });
     handles.push(server);
 
@@ -180,12 +182,11 @@ describe('Realtime server end-to-end Socket.IO + Yjs integration (Phases 4 to 8)
       });
     });
 
-    const now = Date.now();
     const enqueuePayload = {
       moduleId: 'mod-dijkstra',
       urgency: 'QUIZ_PREP',
-      windowStart: now,
-      windowEnd: now + 30 * 60_000,
+      windowStart: fixedNow,
+      windowEnd: fixedNow + 30 * 60_000,
     };
 
     const [e1, e2, e3, e4] = await Promise.all([

@@ -145,12 +145,13 @@ export class YjsSyncClient {
       }
     });
 
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', (event: CloseEvent) => {
       if (this.ws === ws) {
         this.ws = null;
       }
       this.options.onStatusChange?.('disconnected');
-      if (!this.disposed) {
+      // Do not reconnect when the server intentionally closed a completed pod (1000).
+      if (!this.disposed && event.code !== 1000) {
         this.scheduleReconnect();
       }
     });

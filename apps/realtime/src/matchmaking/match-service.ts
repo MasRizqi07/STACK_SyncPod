@@ -137,17 +137,26 @@ export class MatchService {
     }
 
     const nowMs = this.now();
-    // D6: Clamp windowStart < now to now; enforce >= 25m, windowEnd > now, and <= 23:59 today.
+    // D6: Validate declared duration >= 25m; clamp recent past windowStart to now without failing network transit jitter.
+    if (payload.windowEnd - payload.windowStart < MATCH_MIN_WINDOW_MS) {
+      return fail('VALIDATION_FAILED', 'Window must be at least 25 minutes');
+    }
     const clampedStart = Math.max(payload.windowStart, nowMs);
-    const windowEnd = payload.windowEnd;
+    let windowEnd = payload.windowEnd;
     if (windowEnd <= nowMs) {
       return fail('VALIDATION_FAILED', 'Window already ended');
+    }
+    const transitDeltaMs = clampedStart - payload.windowStart;
+    if (transitDeltaMs > 0 && transitDeltaMs <= 30_000 && windowEnd - clampedStart < MATCH_MIN_WINDOW_MS) {
+      windowEnd = clampedStart + MATCH_MIN_WINDOW_MS;
     }
     if (windowEnd - clampedStart < MATCH_MIN_WINDOW_MS) {
       return fail('VALIDATION_FAILED', 'Window must be at least 25 minutes');
     }
     const endOfToday = getEndOfTodayUtcMs(nowMs, this.appTimezone);
-    if (windowEnd > endOfToday) {
+    // Allow immediate presets (NOW_25M / NEXT_HOUR) near midnight while blocking next-day scheduling (D6).
+    const maxAllowedWindowEnd = Math.max(endOfToday, nowMs + 60 * 60 * 1000);
+    if (windowEnd > maxAllowedWindowEnd) {
       return fail('VALIDATION_FAILED', 'Window cannot exceed 23:59 today');
     }
 

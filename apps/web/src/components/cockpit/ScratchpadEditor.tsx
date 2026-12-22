@@ -102,17 +102,23 @@ export function ScratchpadEditor({
     onTypingRef.current = onTypingActivity;
   });
 
+  const yjsUrl = yjsConfig?.realtimeUrl;
+  const yjsPodId = yjsConfig?.podId;
+  const yjsUserName = yjsConfig?.userName;
+
   // Hydrate Yjs CRDT WebSocket sync in real mode (Phase 6, DESIGN B8).
+  // Depend strictly on primitive identifiers so timer re-renders never recreate the socket.
   useEffect(() => {
-    if (!yjsConfig) return;
+    if (!yjsUrl || !yjsPodId) return;
     let cancelled = false;
+    let cleanupObserver: (() => void) | null = null;
 
     void import('@/features/realtime/yjs-provider').then(({ YjsSyncClient }) => {
       if (cancelled) return;
       const client = new YjsSyncClient({
-        baseUrl: yjsConfig.realtimeUrl,
-        podId: yjsConfig.podId,
-        userName: yjsConfig.userName,
+        baseUrl: yjsUrl,
+        podId: yjsPodId,
+        userName: yjsUserName,
         fetchToken: async () => {
           const res = await fetch('/api/realtime/token', {
             method: 'GET',
@@ -130,22 +136,22 @@ export function ScratchpadEditor({
         onChangeRef.current(client.text.toString());
       };
       client.text.observe(observer);
-      setYjsReady(true);
-
-      return () => {
+      cleanupObserver = () => {
         client.text.unobserve(observer);
       };
+      setYjsReady(true);
     });
 
     return () => {
       cancelled = true;
       setYjsReady(false);
+      cleanupObserver?.();
       if (yjsClientRef.current) {
         yjsClientRef.current.dispose();
         yjsClientRef.current = null;
       }
     };
-  }, [yjsConfig]);
+  }, [yjsUrl, yjsPodId, yjsUserName]);
 
   useEffect(() => {
     const container = hostRef.current;

@@ -280,11 +280,41 @@ export class RealRealtimeClient implements RealtimeClient {
     return this.emitWithAck('endorse:give', payload);
   }
 
+  public async fillWithBots(): Promise<Ack<{ podId: string }>> {
+    try {
+      const socket = await this.ensureConnected();
+      return await new Promise<Ack<{ podId: string }>>((resolve) => {
+        const timer = setTimeout(() => {
+          resolve({
+            ok: false,
+            error: { code: 'INVALID_STATE', message: 'Server response timeout' },
+          });
+        }, this.ackTimeoutMs);
+
+        (socket.emit as (ev: string, data: unknown, ack: (res: Ack<{ podId: string }>) => void) => void)(
+          'demo:fill-bots',
+          {},
+          (res) => {
+            clearTimeout(timer);
+            resolve(res);
+          },
+        );
+      });
+    } catch {
+      return {
+        ok: false,
+        error: { code: 'UNAUTHENTICATED', message: 'Realtime server connection failed' },
+      };
+    }
+  }
+
   public on<K extends keyof ServerToClientEvents>(
     event: K,
     listener: ServerToClientEvents[K],
   ): Unsubscribe {
+    let active = true;
     const attach = (sock: Socket<ServerToClientEvents, ClientToServerEvents>) => {
+      if (!active) return;
       sock.on(event, listener as never);
     };
 
@@ -295,6 +325,7 @@ export class RealRealtimeClient implements RealtimeClient {
     }
 
     return () => {
+      active = false;
       this.socket?.off(event, listener as never);
     };
   }

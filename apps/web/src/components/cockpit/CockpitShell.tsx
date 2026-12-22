@@ -310,6 +310,18 @@ export function CockpitShell({
   const isLeader = snapshot?.leaderId === currentUserId;
   const isPaused = snapshot?.pausedRemainingMs !== null;
   const isDisconnected = connectionState !== 'connected';
+  const isCompleted = snapshot?.phase === 'COMPLETED';
+
+  const scratchpadYjsConfig = useMemo(() => {
+    if (mode !== 'real' || !realtimeUrl || initialClient || isCompleted) {
+      return undefined;
+    }
+    return {
+      realtimeUrl,
+      podId,
+      userName: currentUser?.name,
+    };
+  }, [currentUser?.name, initialClient, isCompleted, mode, podId, realtimeUrl]);
 
   const remainingMs = useMemo(() => {
     if (!snapshot) return 0;
@@ -757,15 +769,7 @@ export function CockpitShell({
               onChange={handleNotesChange}
               onTypingActivity={handleTypingActivity}
               readOnly={controlsDisabled}
-              yjsConfig={
-                mode === 'real' && realtimeUrl && !initialClient
-                  ? {
-                      realtimeUrl,
-                      podId,
-                      userName: currentUser?.name,
-                    }
-                  : undefined
-              }
+              yjsConfig={scratchpadYjsConfig}
             />
           </div>
 
