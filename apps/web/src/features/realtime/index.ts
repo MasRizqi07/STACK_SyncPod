@@ -47,6 +47,7 @@ export {
 export {
   getSharedFakeRealtimeClient,
   isFakeSessionAuthenticated,
+  resetSharedFakeRealtimeClient,
   setFakeSessionAuthenticated,
 } from './fake-session';
 export type { ConnectionState, RealtimeClient, Unsubscribe } from './types';

@@ -182,6 +182,18 @@ const checks = [
     bg: '--bg-canvas',
     minRatio: 3.0,
   },
+  {
+    name: 'Amber accent text on surface',
+    fg: '--color-amber',
+    bg: '--bg-surface',
+    minRatio: 4.5,
+  },
+  {
+    name: 'Canvas dark text on Purple primary button (CopilotPanel)',
+    fg: '--bg-canvas',
+    bg: '--color-purple',
+    minRatio: 4.5,
+  },
 ];
 
 // Check all tokens exist; fail with exit 1 if any token is missing

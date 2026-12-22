@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { MatchFallbackOfferEvent, Urgency } from '@syncpod/shared';
 import { ArrowRight, Bot, LogOut, Users, X } from 'lucide-react';
-import { COPY } from '@/copy';
+import { COPY, getErrorCopy } from '@/copy';
 import { ConnectionBanner, EmptyState } from '@/components/common';
 import { PodRing, type PodSeatState } from '@/components/pod-ring';
 import {
@@ -33,6 +33,13 @@ import { ModulePicker } from './ModulePicker';
 export interface MatchmakingShellProps {
   demoModeEnabled: boolean;
   initialClient?: RealtimeClient;
+  currentUser?: {
+    userId: string;
+    name: string;
+    email?: string;
+    universityName?: string;
+  };
+  signOutAction?: () => Promise<void>;
 }
 
 const URGENCY_OPTIONS: readonly RadioChipOption<Urgency>[] = [
@@ -47,7 +54,12 @@ const WINDOW_OPTIONS: readonly RadioChipOption<WindowPreset>[] = [
   { value: 'CUSTOM', label: COPY.matchmaking.windowCustom },
 ];
 
-export function MatchmakingShell({ demoModeEnabled, initialClient }: MatchmakingShellProps) {
+export function MatchmakingShell({
+  demoModeEnabled,
+  initialClient,
+  currentUser,
+  signOutAction,
+}: MatchmakingShellProps) {
   const router = useRouter();
   const mode = getRealtimeMode();
   const clientRef = useRef<RealtimeClient | null>(null);
@@ -222,7 +234,7 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
     });
 
     if (!ack.ok) {
-      setSubmitError(ack.error.message);
+      setSubmitError(getErrorCopy(ack.error.code).message);
       if (ack.error.code === 'ALREADY_IN_POD' && client instanceof FakeRealtimeClient) {
         setActivePodId(client.getActivePodId());
       }
@@ -261,7 +273,7 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
         : { offerId: fallbackOffer.offerId, extend: true as const };
       const ack = await client.matchFallbackReply(payload);
       if (!ack.ok) {
-        setSubmitError(ack.error.message);
+        setSubmitError(getErrorCopy(ack.error.code).message);
       }
       setFallbackOffer(null);
     } finally {
@@ -274,16 +286,62 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
     router.push('/masuk');
   }
 
+  const displayUserName = currentUser?.name ?? DEMO_CURRENT_USER.name;
+  const displayUserSubtitle =
+    currentUser?.universityName ?? currentUser?.email ?? DEMO_CURRENT_USER.universityName;
+
   if (mode !== 'fake' && !initialClient) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6 py-12">
-        <EmptyState
-          title={COPY.matchmaking.pageTitle}
-          message={COPY.matchmaking.realModeNotice}
-          actionLabel={COPY.auth.signOut}
-          href="/masuk"
-        />
-      </main>
+      <div className="min-h-screen bg-canvas text-ink-primary">
+        <header className="border-b border-border-subtle bg-surface">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-6">
+            <div className="flex items-center gap-2 text-primary">
+              <Users className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="font-display text-base font-bold text-ink-primary">
+                {COPY.brand.name}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="hidden text-sm text-ink-secondary sm:inline">
+                {displayUserName} · {displayUserSubtitle}
+              </span>
+              {signOutAction ? (
+                <form action={signOutAction}>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-1.5 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>{COPY.auth.signOut}</span>
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-1.5 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{COPY.auth.signOut}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main
+          id="main-content"
+          className="mx-auto flex min-h-[calc(100vh-72px)] max-w-xl flex-col justify-center px-6 py-12"
+        >
+          <EmptyState
+            title={COPY.auth.realtimeUnavailableTitle}
+            message={COPY.auth.realtimeUnavailableDesc}
+            actionLabel={COPY.auth.signOut}
+            href="/masuk"
+          />
+        </main>
+      </div>
     );
   }
 
@@ -305,21 +363,33 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
 
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-ink-secondary sm:inline">
-              {DEMO_CURRENT_USER.name} · {DEMO_CURRENT_USER.universityName}
+              {displayUserName} · {displayUserSubtitle}
             </span>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-1.5 text-sm font-medium text-ink-primary transition-all duration-200 hover:border-border-active hover:bg-surface-elevated active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>{COPY.auth.signOut}</span>
-            </button>
+            {signOutAction ? (
+              <form action={signOutAction}>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-1.5 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{COPY.auth.signOut}</span>
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-1.5 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{COPY.auth.signOut}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8">
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8">
         <ConnectionBanner connectionState={connectionState} className="mb-4" />
 
         {activePodId && !isMatched && (
@@ -456,7 +526,7 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
                               startHHMM: ev.target.value,
                             }))
                           }
-                          className="tabular-nums min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-2 text-sm text-ink-primary focus:border-primary"
+                          className="tabular-nums scroll-mb-24 min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-2 text-base text-ink-primary focus:border-primary sm:text-sm"
                         />
                       </div>
                       <div>
@@ -477,7 +547,7 @@ export function MatchmakingShell({ demoModeEnabled, initialClient }: Matchmaking
                               endHHMM: ev.target.value,
                             }))
                           }
-                          className="tabular-nums min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-2 text-sm text-ink-primary focus:border-primary"
+                          className="tabular-nums scroll-mb-24 min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-2 text-base text-ink-primary focus:border-primary sm:text-sm"
                         />
                       </div>
                     </div>

@@ -93,7 +93,7 @@ describe('Phase 2b UI components, resilience states, and real-mode guard (DESIGN
     expect(chipHtml).toContain('tabindex="-1"');
   });
 
-  it('hides demo login on MasukCard in real mode when DEMO_MODE is disabled (D18)', () => {
+  it('hides demo login and prototype notice on MasukCard in real mode when DEMO_MODE is disabled (D18, D32)', () => {
     const prevMode = process.env.NEXT_PUBLIC_REALTIME_MODE;
     process.env.NEXT_PUBLIC_REALTIME_MODE = 'real';
     try {
@@ -101,12 +101,17 @@ describe('Phase 2b UI components, resilience states, and real-mode guard (DESIGN
       expect(noDemoHtml).toContain(COPY.auth.headline);
       expect(noDemoHtml).toContain(COPY.auth.signInGoogle);
       expect(noDemoHtml).toContain('data-idle-pod-ring="true"');
-      expect(noDemoHtml).toContain(COPY.auth.prototypeNotice);
+      expect(noDemoHtml).not.toContain(COPY.auth.prototypeNotice);
       expect(noDemoHtml).not.toContain(COPY.auth.signInDemo);
       expect(noDemoHtml).not.toContain('href="/pod"');
 
       const withDemoHtml = renderToStaticMarkup(<MasukCard demoModeEnabled={true} />);
       expect(withDemoHtml).toContain(COPY.auth.signInDemo);
+      expect(withDemoHtml).not.toContain(COPY.auth.prototypeNotice);
+
+      process.env.NEXT_PUBLIC_REALTIME_MODE = 'fake';
+      const fakeHtml = renderToStaticMarkup(<MasukCard demoModeEnabled={false} />);
+      expect(fakeHtml).toContain(COPY.auth.prototypeNotice);
     } finally {
       if (prevMode === undefined) {
         delete process.env.NEXT_PUBLIC_REALTIME_MODE;

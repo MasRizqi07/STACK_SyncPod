@@ -67,7 +67,7 @@ export function buildModuleInitialNotes(moduleTitle: string): string {
   if (moduleTitle === DEMO_MODULE_DIJKSTRA.title) {
     return DEMO_INITIAL_NOTES;
   }
-  return `# Tujuan sesi — ${moduleTitle}
+  return `# Tujuan sesi: ${moduleTitle}
 - Rumuskan bagian konsep yang paling membingungkan
 - Catat contoh soal atau edge case yang gagal
 `;
@@ -119,7 +119,7 @@ export function buildDeterministicSocraticHint(questionText: string): SocraticHi
       analogy:
         'Bayangkan menghitung tarif tol tercepat saat semua gerbang selalu menambah biaya. Begitu ada gerbang yang justru memberi uang kembali, rute yang terlihat mahal di awal bisa berubah menjadi paling murah setelah dilewati.',
       docHint: {
-        source: 'CP-Algorithms — Shortest Paths',
+        source: 'CP-Algorithms: Shortest Paths',
         searchFor: 'Dijkstra negative weights limitation vs Bellman-Ford relaxation',
       },
     };
@@ -135,7 +135,7 @@ export function buildDeterministicSocraticHint(questionText: string): SocraticHi
     analogy:
       'Seperti memeriksa jembatan per ruas: kamu tidak perlu menyeberangi seluruh jembatan untuk tahu baut mana yang longgar, cukup uji satu sambungan yang menanggung beban utama.',
     docHint: {
-      source: 'MIT OpenCourseWare — Introduction to Algorithms',
+      source: 'MIT OpenCourseWare: Introduction to Algorithms',
       searchFor: 'loop invariant correctness proof',
     },
   };

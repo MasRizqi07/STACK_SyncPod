@@ -1,3 +1,11 @@
+import type { ErrorCode } from '@syncpod/shared';
+
+export interface ErrorCopyEntry {
+  message: string;
+  actionLabel?: string;
+  actionHref?: string;
+}
+
 export const COPY = {
   brand: {
     name: 'SyncPod',
@@ -15,13 +23,18 @@ export const COPY = {
     prototypeNotice: 'Prototipe: data simulasi',
     realtimeUnavailableTitle: 'Realtime belum tersedia',
     realtimeUnavailableDesc:
-      'Backend kolaborasi realtime akan aktif pada Build Period (Phase 4). Sesi autentikasi Anda telah terverifikasi dengan aman.',
+      'Server kolaborasi realtime sedang tidak terhubung. Sesi masuk kamu tetap aman dan siap dipakai saat server aktif.',
+    demoAccountLabel: 'Pilih akun demo',
+    demoLoginFailed: 'Gagal masuk sebagai akun demo. Coba lagi.',
+    demoNetworkFailed: 'Koneksi terputus saat masuk demo. Coba lagi.',
   },
   matchmaking: {
     pageTitle: 'Cari pod belajar',
     modulePrompt: 'Modul apa yang bikin buntu?',
     moduleHintNonLeaf: 'Pilih modul yang lebih spesifik',
     moduleSearchPlaceholder: 'Cari mata kuliah atau modul...',
+    clearSearch: 'Hapus pencarian',
+    searchResultsCount: (count: number) => `${count} modul ditemukan`,
     emptySearch: 'Tidak ada modul yang cocok. Coba kata kunci lain.',
     selectedModuleLabel: 'Modul terpilih',
     urgencyPrompt: 'Seberapa mendesak?',
@@ -137,6 +150,9 @@ export const COPY = {
   summary: {
     title: 'Sprint selesai',
     downloadMarkdown: 'Unduh ringkasan',
+    copyMarkdown: 'Salin Markdown',
+    copiedToast: 'Ringkasan disalin ke clipboard',
+    printPdf: 'Cetak / PDF',
     downloadedToast: 'Ringkasan diunduh',
     backToMatchmaking: 'Cari pod lain',
     statsHeading: 'Durasi fokus per anggota',
@@ -149,12 +165,22 @@ export const COPY = {
     unresolvedTag: 'Belum selesai',
     noHintYet: 'Belum ada petunjuk pemandu.',
     endorseHeading: 'Beri apresiasi',
+    endorseEmpty: 'Belum ada rekan lain di pod ini untuk diberi apresiasi.',
     endorseAction: 'Helpful peer',
     endorsedDone: 'Apresiasi terkirim',
+    endorseToast: 'Apresiasi terkirim',
   },
   errors: {
+    unauthenticated: 'Sesi kamu sudah berakhir. Masuk kembali untuk melanjutkan.',
+    forbidden: 'Kamu tidak punya izin untuk aksi ini.',
+    notAMember: 'Kamu bukan anggota pod ini.',
+    podNotFound: 'Pod tidak ditemukan atau sudah tidak tersedia.',
+    validationFailed: 'Data yang dikirim tidak valid. Periksa kembali isianmu.',
     disconnected: 'Koneksi terputus. Menyambung ulang...',
     guideUnavailable: 'Pemandu belum merespons. Coba lagi.',
+    guardrailBlocked: 'Pemandu hanya memberikan pertanyaan pemandu tanpa kode solusi. Coba rumuskan ulang pertanyaanmu.',
+    rateLimited: 'Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi.',
+    invalidState: 'Aksi tidak tersedia pada status pod saat ini.',
     questionLimit: 'Kamu sudah punya satu pertanyaan di pod ini.',
     alreadyMatching: 'Kamu sedang mencari pod. Batalkan dulu untuk mencari ulang.',
     alreadyInPod: 'Kamu masih punya sprint aktif. Buka kembali pod sebelum mencari ulang.',
@@ -165,8 +191,67 @@ export const COPY = {
   },
   common: {
     loadingLabel: 'Memuat tampilan...',
+    skipToContent: 'Lewati ke konten utama',
+    currentUserSuffix: '(Kamu)',
   },
   demo: {
     simulatedBadge: 'Simulasi',
+    controlsTitle: 'Kontrol demo (simulasi)',
+    disconnect8s: 'Putus koneksi 8 detik',
+    jumpLast60s: 'Loncat ke 60 detik terakhir',
+    skipToBreak: 'Lewati ke istirahat',
+    endSprint: 'Akhiri sprint',
+    resetDemo: 'Reset',
   },
 } as const;
+
+export const ERROR_COPY: Record<ErrorCode, ErrorCopyEntry> = {
+  UNAUTHENTICATED: {
+    message: COPY.errors.unauthenticated,
+    actionLabel: COPY.auth.signInGoogle,
+    actionHref: '/masuk',
+  },
+  FORBIDDEN: {
+    message: COPY.errors.forbidden,
+  },
+  NOT_A_MEMBER: {
+    message: COPY.errors.notAMember,
+    actionLabel: COPY.matchmaking.startMatching,
+    actionHref: '/pod',
+  },
+  POD_NOT_FOUND: {
+    message: COPY.errors.podNotFound,
+    actionLabel: COPY.matchmaking.startMatching,
+    actionHref: '/pod',
+  },
+  VALIDATION_FAILED: {
+    message: COPY.errors.validationFailed,
+  },
+  ALREADY_MATCHING: {
+    message: COPY.errors.alreadyMatching,
+  },
+  ALREADY_IN_POD: {
+    message: COPY.errors.alreadyInPod,
+    actionLabel: COPY.matchmaking.returnToPod,
+  },
+  QUESTION_LIMIT: {
+    message: COPY.errors.questionLimit,
+  },
+  RATE_LIMITED: {
+    message: COPY.errors.rateLimited,
+  },
+  GEMINI_UNAVAILABLE: {
+    message: COPY.errors.guideUnavailable,
+    actionLabel: COPY.cockpit.retryAction,
+  },
+  GUARDRAIL_BLOCKED: {
+    message: COPY.errors.guardrailBlocked,
+  },
+  INVALID_STATE: {
+    message: COPY.errors.invalidState,
+  },
+};
+
+export function getErrorCopy(code: ErrorCode): ErrorCopyEntry {
+  return ERROR_COPY[code];
+}

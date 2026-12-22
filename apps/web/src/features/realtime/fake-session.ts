@@ -75,3 +75,17 @@ export function getSharedFakeRealtimeClient(): FakeRealtimeClient {
   }
   return sharedClient;
 }
+
+export function resetSharedFakeRealtimeClient(): void {
+  if (sharedClient) {
+    sharedClient.dispose();
+    sharedClient = null;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(FAKE_STATE_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}

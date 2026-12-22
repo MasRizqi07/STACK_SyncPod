@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import type { QuestionDTO } from '@syncpod/shared';
-import { CheckCircle2, CircleHelp, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { CheckCircle2, CircleHelp, MessageSquarePlus } from 'lucide-react';
 import { COPY } from '@/copy';
+import { SocraticIcon } from '@/components/common';
 
 const MAX_QUESTION_CHARS = 280;
 
@@ -125,7 +126,7 @@ export function QuestionQueue({
                       )}
                       {question.aiHint && (
                         <span className="inline-flex items-center gap-1 rounded bg-surface-elevated px-1.5 py-0.5 text-[0.75rem] font-medium text-purple-text">
-                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          <SocraticIcon className="h-3 w-3" />
                           <span>{COPY.cockpit.panelGuide}</span>
                         </span>
                       )}
@@ -146,7 +147,7 @@ export function QuestionQueue({
                   <button
                     type="button"
                     onClick={() => onSelectQuestion(question.id)}
-                    className={`min-h-[36px] rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${
+                    className={`min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-xs font-medium transition-colors duration-200 ${
                       isSelected
                         ? 'border-purple bg-surface-elevated text-purple-text'
                         : 'border-border-subtle text-ink-secondary hover:border-border-active hover:text-ink-primary'
@@ -160,7 +161,7 @@ export function QuestionQueue({
                       type="button"
                       disabled={disabled || resolvingId === question.id}
                       onClick={() => void handleResolve(question.id)}
-                      className="min-h-[36px] rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 py-1 text-xs font-medium text-ink-primary transition-colors duration-200 hover:border-emerald hover:text-emerald disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-[44px] rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-ink-primary transition-colors duration-200 hover:border-emerald hover:text-emerald disabled:opacity-50"
                     >
                       {COPY.cockpit.queueResolve}
                     </button>
@@ -190,7 +191,7 @@ export function QuestionQueue({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={COPY.cockpit.queuePlaceholder}
-              className="w-full resize-none rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary disabled:opacity-50"
+              className="scroll-mb-24 w-full resize-none rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3 py-2 text-base text-ink-primary placeholder:text-ink-muted focus:border-primary disabled:opacity-50 sm:text-sm"
             />
             <div className="flex items-center justify-between text-xs text-ink-muted">
               <span className="tabular-nums">

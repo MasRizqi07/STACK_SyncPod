@@ -1,8 +1,9 @@
 'use client';
 
 import type { QuestionDTO } from '@syncpod/shared';
-import { BookOpen, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import { COPY } from '@/copy';
+import { SocraticIcon } from '@/components/common';
 import { MarkdownPreview } from './MarkdownPreview';
 
 export interface CopilotPanelProps {
@@ -29,7 +30,7 @@ export function CopilotPanel({
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-purple" aria-hidden="true" />
+          <SocraticIcon className="h-4 w-4 text-purple" />
           <h2 className="font-display text-base font-semibold text-ink-primary">
             {COPY.cockpit.panelGuide}
           </h2>
@@ -57,7 +58,7 @@ export function CopilotPanel({
               {isLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <SocraticIcon className="h-4 w-4" />
               )}
               <span>{isLoading ? COPY.cockpit.guideLoading : COPY.cockpit.guideAsk}</span>
             </button>

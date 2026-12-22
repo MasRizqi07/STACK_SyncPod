@@ -51,6 +51,30 @@ h3 {
   outline-offset: 2px;
 }
 
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  [role='radio']:not([aria-disabled='true']),
+  [role='switch']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
 @keyframes syncpod-radar-sweep {
   from {
     transform: rotate(0deg);
@@ -136,6 +160,47 @@ h3 {
 
   .syncpod-matched-track {
     transition: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-pod-ring-mode] svg circle,
+  [data-pod-ring-variant='mini'] svg circle {
+    stroke: CanvasText !important;
+  }
+
+  [data-timer-arc='true'],
+  [data-matched-circle='true'] {
+    stroke: Highlight !important;
+  }
+
+  [data-seat-occupied='true'] {
+    border-color: Highlight !important;
+    color: CanvasText !important;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    color-scheme: light !important;
+  }
+
+  header,
+  nav,
+  aside[aria-label='Status prototipe'],
+  [data-print-hide='true'] {
+    display: none !important;
+  }
+
+  section,
+  li {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
   }
 }
 

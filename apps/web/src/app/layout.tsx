@@ -21,6 +21,12 @@ export default function RootLayout({
   return (
     <html lang="id" className="dark">
       <body className="min-h-screen bg-canvas text-ink-primary antialiased">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-[var(--radius-control)] focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-primary"
+        >
+          {COPY.common.skipToContent}
+        </a>
         {children}
         {isFakeMode && (
           <aside

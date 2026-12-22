@@ -14,17 +14,17 @@ import {
   Pause,
   Play,
   SkipForward,
-  Sparkles,
   Flag,
   Users,
   X,
 } from 'lucide-react';
-import { COPY } from '@/copy';
-import { ConnectionBanner, CockpitSkeleton, EmptyState, Toast } from '@/components/common';
+import { COPY, getErrorCopy } from '@/copy';
+import { ConnectionBanner, CockpitSkeleton, EmptyState, SocraticIcon, Toast } from '@/components/common';
 import { PodRing, type PodSeatState } from '@/components/pod-ring';
 import {
   CLOCK_RECALIBRATE_MS,
   CLOCK_SAMPLE_COUNT,
+  FakeRealtimeClient,
   TIMER_RENDER_INTERVAL_MS,
   TYPING_IDLE_RESET_MS,
   computeClockSample,
@@ -32,11 +32,13 @@ import {
   computeTimerProgress,
   getRealtimeMode,
   getSharedFakeRealtimeClient,
+  resetSharedFakeRealtimeClient,
   selectBestClockSample,
   type ClockSample,
   type ConnectionState,
   type RealtimeClient,
 } from '@/features/realtime';
+import type { DemoControlsProps } from './DemoControls';
 import { CopilotPanel } from './CopilotPanel';
 import { getFocusableElements, handleDrawerKeyDown } from './drawer-focus-trap';
 import { MemberRow } from './MemberRow';
@@ -80,6 +82,25 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
   const [mobileTab, setMobileTab] = useState<MobileTab>('notes');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [hasLeftPod, setHasLeftPod] = useState(false);
+  const [fakeDemoClient, setFakeDemoClient] = useState<FakeRealtimeClient | null>(null);
+  const [DemoControlsComponent, setDemoControlsComponent] =
+    useState<React.ComponentType<DemoControlsProps> | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'fake' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') !== '1') return;
+
+    let active = true;
+    void import('./DemoControls').then((mod) => {
+      if (active) {
+        setDemoControlsComponent(() => mod.DemoControls);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -100,6 +121,11 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     const client = initialClient ?? getSharedFakeRealtimeClient();
     clientRef.current = client;
     let disposed = false;
+    queueMicrotask(() => {
+      if (!disposed) {
+        setFakeDemoClient(client instanceof FakeRealtimeClient ? client : null);
+      }
+    });
 
     const calibrateClock = async () => {
       const samples: ClockSample[] = [];
@@ -156,9 +182,9 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
       });
     });
 
-    const unsubscribeSocraticError = client.on('socratic:error', ({ questionId }) => {
+    const unsubscribeSocraticError = client.on('socratic:error', ({ questionId, code }) => {
       setAskingQuestionId((current) => (current === questionId ? null : current));
-      setGuideError(COPY.errors.guideUnavailable);
+      setGuideError(getErrorCopy(code).message);
     });
 
     const unsubscribeNotes = client.subscribeNotes(podId, (nextNotes) => {
@@ -333,7 +359,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     setActionError(null);
     const ack = await client.podStart({ podId });
     if (!ack.ok) {
-      setActionError(ack.error.message || COPY.errors.genericActionFailed);
+      setActionError(getErrorCopy(ack.error.code).message);
     }
   }
 
@@ -343,7 +369,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     setActionError(null);
     const ack = await client.timerControl({ podId, action });
     if (!ack.ok) {
-      setActionError(ack.error.message || COPY.errors.genericActionFailed);
+      setActionError(getErrorCopy(ack.error.code).message);
       return;
     }
     if (action === 'END' && !initialClient) {
@@ -381,7 +407,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     }
     const ack = await client.queueAdd({ podId, text });
     if (!ack.ok) {
-      return { ok: false, message: ack.error.message };
+      return { ok: false, message: getErrorCopy(ack.error.code).message };
     }
     setSelectedQuestionId(ack.data.id);
     showToast(COPY.cockpit.queueAddedToast);
@@ -402,7 +428,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     const ack = await client.socraticAsk({ podId, questionId });
     if (!ack.ok) {
       setAskingQuestionId(null);
-      setGuideError(ack.error.message || COPY.errors.guideUnavailable);
+      setGuideError(getErrorCopy(ack.error.code).message);
     }
   }
 
@@ -442,7 +468,10 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink-primary xl:h-[100dvh] xl:overflow-hidden">
       {/* Single responsive header (single <h1> across 375, 768, 1280) + mobile sticky mini ring */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-border-subtle bg-surface md:static md:bg-surface/80">
+      <header
+        inert={isDrawerOpen || undefined}
+        className="sticky top-0 z-30 shrink-0 border-b border-border-subtle bg-surface md:static md:bg-surface/80"
+      >
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-2.5 md:px-5 md:py-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="hidden font-display text-base font-bold text-primary md:inline">
@@ -506,8 +535,23 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col px-3 pb-24 pt-3 md:px-5 md:pb-6 md:pt-4 xl:pb-4 xl:pt-3">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col px-3 pb-24 pt-3 md:px-5 md:pb-6 md:pt-4 xl:pb-4 xl:pt-3"
+      >
         <ConnectionBanner connectionState={connectionState} className="mb-3 shrink-0" />
+
+        {DemoControlsComponent && fakeDemoClient && (
+          <DemoControlsComponent
+            client={fakeDemoClient}
+            podId={podId}
+            onEndSprint={() => handleTimerAction('END')}
+            onReset={() => {
+              resetSharedFakeRealtimeClient();
+              router.push('/pod');
+            }}
+          />
+        )}
 
         {snapshot.phase === 'COMPLETED' && (
           <div
@@ -535,6 +579,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
         <div className="flex flex-col gap-[var(--space-gap)] xl:grid xl:flex-1 xl:min-h-0 xl:grid-cols-[300px_minmax(0,1fr)_340px] xl:items-stretch">
           {/* Left Panel (Desktop column 1 / Tablet horizontal top bar / Mobile Pod tab) */}
           <aside
+            inert={isDrawerOpen || undefined}
             aria-label={COPY.cockpit.panelPod}
             className={`${
               mobileTab === 'pod' ? 'flex' : 'hidden'
@@ -684,7 +729,10 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
           </aside>
 
           {/* Center Panel: Scratchpad Editor */}
-          <div className={`${mobileTab === 'notes' ? 'flex' : 'hidden'} min-w-0 flex-1 md:flex xl:h-full xl:min-h-0`}>
+          <div
+            inert={isDrawerOpen || undefined}
+            className={`${mobileTab === 'notes' ? 'flex' : 'hidden'} min-w-0 flex-1 md:flex xl:h-full xl:min-h-0`}
+          >
             <ScratchpadEditor
               value={notes}
               onChange={handleNotesChange}
@@ -761,15 +809,17 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
         </div>
       </main>
 
-      {/* Mobile bottom tab bar (< 768px), touch target ≥ 44px */}
+      {/* Mobile bottom tab bar (< 768px), touch target >= 44px with safe-area padding */}
       <nav
         aria-label={COPY.brand.name}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border-subtle bg-surface md:hidden"
+        role="tablist"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border-subtle bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <button
           type="button"
+          role="tab"
+          aria-selected={mobileTab === 'notes'}
           onClick={() => setMobileTab('notes')}
-          aria-current={mobileTab === 'notes' ? 'page' : undefined}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium ${
             mobileTab === 'notes' ? 'text-primary' : 'text-ink-secondary'
           }`}
@@ -780,8 +830,9 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
 
         <button
           type="button"
+          role="tab"
+          aria-selected={mobileTab === 'queue'}
           onClick={() => setMobileTab('queue')}
-          aria-current={mobileTab === 'queue' ? 'page' : undefined}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium ${
             mobileTab === 'queue' ? 'text-primary' : 'text-ink-secondary'
           }`}
@@ -792,20 +843,22 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
 
         <button
           type="button"
+          role="tab"
+          aria-selected={mobileTab === 'guide'}
           onClick={() => setMobileTab('guide')}
-          aria-current={mobileTab === 'guide' ? 'page' : undefined}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium ${
             mobileTab === 'guide' ? 'text-purple-text' : 'text-ink-secondary'
           }`}
         >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <SocraticIcon className="h-4 w-4" />
           <span>{COPY.cockpit.tabGuide}</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={mobileTab === 'pod'}
           onClick={() => setMobileTab('pod')}
-          aria-current={mobileTab === 'pod' ? 'page' : undefined}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium ${
             mobileTab === 'pod' ? 'text-primary' : 'text-ink-secondary'
           }`}

@@ -5,15 +5,17 @@ import Link from 'next/link';
 import type { PodSnapshot } from '@syncpod/shared';
 import {
   ArrowLeft,
+  Award,
   BookOpen,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
-  Sparkles,
+  Printer,
   Users,
 } from 'lucide-react';
-import { COPY } from '@/copy';
-import { ConnectionBanner, EmptyState, SummarySkeleton, Toast } from '@/components/common';
+import { COPY, getErrorCopy } from '@/copy';
+import { ConnectionBanner, EmptyState, SocraticIcon, SummarySkeleton, Toast } from '@/components/common';
 import { MarkdownPreview } from '@/components/cockpit';
 import {
   getRealtimeMode,
@@ -34,14 +36,19 @@ export interface SummaryShellProps {
 
 export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
   const mode = getRealtimeMode();
+  const clientRef = useRef<RealtimeClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [snapshot, setSnapshot] = useState<PodSnapshot | null>(null);
+  const [currentUserId, setCurrentUserId] = useState('');
   const [notes, setNotes] = useState('');
   const [completedAtMs, setCompletedAtMs] = useState(() => Date.now());
   const [connectionState, setConnectionState] = useState<ConnectionState>('connected');
   const [notFound, setNotFound] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [endorsedUserIds, setEndorsedUserIds] = useState<Set<string>>(() => new Set());
+  const [endorsingUserId, setEndorsingUserId] = useState<string | null>(null);
+  const [endorseError, setEndorseError] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -60,6 +67,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
     }
 
     const client = initialClient ?? getSharedFakeRealtimeClient();
+    clientRef.current = client;
     let disposed = false;
 
     const unsubConn = client.onConnectionStateChange((next) => {
@@ -74,6 +82,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
         setNotFound(true);
         return;
       }
+      setCurrentUserId(client.getCurrentUserId());
       setSnapshot(ack.data);
       setNotes(client.getNotes(podId));
       setCompletedAtMs(ack.data.serverNow || Date.now());
@@ -84,6 +93,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
     return () => {
       disposed = true;
       unsubConn();
+      clientRef.current = null;
       if (toastTimerRef.current !== null) {
         clearTimeout(toastTimerRef.current);
       }
@@ -103,6 +113,45 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
     anchor.remove();
     URL.revokeObjectURL(url);
     showToast(COPY.summary.downloadedToast);
+  }
+
+  async function handleCopyMarkdown(): Promise<void> {
+    if (!snapshot || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    const markdown = buildSummaryMarkdown({ snapshot, notes, completedAtMs });
+    try {
+      await navigator.clipboard.writeText(markdown);
+      showToast(COPY.summary.copiedToast);
+    } catch {
+      setEndorseError(COPY.errors.genericActionFailed);
+    }
+  }
+
+  function handlePrintPdf(): void {
+    if (typeof window !== 'undefined') {
+      window.print();
+    }
+  }
+
+  async function handleEndorsePeer(toUserId: string): Promise<void> {
+    const client = clientRef.current;
+    if (!client || endorsedUserIds.has(toUserId) || endorsingUserId !== null) return;
+
+    setEndorsingUserId(toUserId);
+    setEndorseError(null);
+    const ack = await client.endorseGive({ podId, toUserId });
+    setEndorsingUserId(null);
+
+    if (!ack.ok) {
+      setEndorseError(getErrorCopy(ack.error.code).message);
+      return;
+    }
+
+    setEndorsedUserIds((prev) => {
+      const next = new Set(prev);
+      next.add(toUserId);
+      return next;
+    });
+    showToast(COPY.summary.endorseToast);
   }
 
   if (mode !== 'fake' && !initialClient) {
@@ -162,7 +211,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 md:px-6 md:py-8">
+      <main id="main-content" className="mx-auto max-w-4xl space-y-5 px-4 py-6 md:px-6 md:py-8">
         <ConnectionBanner connectionState={connectionState} />
         {toastMessage && <Toast message={toastMessage} />}
 
@@ -181,14 +230,30 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div data-print-hide="true" className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleDownloadMarkdown}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 py-2 text-sm font-semibold text-on-primary shadow-sm transition-all duration-200 hover:bg-primary-hover active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors duration-200 hover:bg-primary-hover active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>{COPY.summary.downloadMarkdown}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyMarkdown()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3.5 py-2 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated"
+              >
+                <Copy className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+                <span>{COPY.summary.copyMarkdown}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-canvas px-3.5 py-2 text-sm font-medium text-ink-primary transition-colors duration-200 hover:border-border-active hover:bg-surface-elevated"
+              >
+                <Printer className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+                <span>{COPY.summary.printPdf}</span>
               </button>
             </div>
           </div>
@@ -243,7 +308,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
           className="rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-[var(--space-card)] md:p-6"
         >
           <div className="mb-4 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-purple" aria-hidden="true" />
+            <SocraticIcon className="h-4 w-4 text-purple" />
             <h2 className="font-display text-base font-semibold text-ink-primary">
               {COPY.summary.questionsHeading}
             </h2>
@@ -331,6 +396,73 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
             {COPY.summary.notesHeading}
           </h2>
           <MarkdownPreview content={notes} />
+        </section>
+
+        <section
+          data-print-hide="true"
+          aria-label={COPY.summary.endorseHeading}
+          className="rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-[var(--space-card)] md:p-6"
+        >
+          <div className="mb-3 flex items-center gap-2">
+            <Award className="h-4 w-4 text-emerald" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold text-ink-primary">
+              {COPY.summary.endorseHeading}
+            </h2>
+          </div>
+
+          {endorseError && (
+            <p role="alert" className="mb-3 text-xs font-medium text-danger">
+              {endorseError}
+            </p>
+          )}
+
+          {snapshot.members.filter((m) => m.userId !== currentUserId).length === 0 ? (
+            <p className="text-sm text-ink-secondary">{COPY.summary.endorseEmpty}</p>
+          ) : (
+            <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2">
+              {snapshot.members
+                .filter((m) => m.userId !== currentUserId)
+                .map((peer) => {
+                  const isEndorsed = endorsedUserIds.has(peer.userId);
+                  const isBusy = endorsingUserId === peer.userId;
+                  return (
+                    <li
+                      key={peer.userId}
+                      className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border-subtle bg-canvas/50 px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink-primary">{peer.name}</p>
+                        {peer.isSimulated && (
+                          <span className="mt-0.5 inline-block rounded bg-surface-elevated px-1.5 py-0.5 text-[0.6875rem] text-ink-secondary">
+                            {COPY.demo.simulatedBadge}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          isEndorsed ||
+                          isBusy ||
+                          connectionState !== 'connected' ||
+                          snapshot.phase !== 'COMPLETED'
+                        }
+                        onClick={() => void handleEndorsePeer(peer.userId)}
+                        className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium transition-colors duration-200 disabled:opacity-60 ${
+                          isEndorsed
+                            ? 'border-emerald/50 bg-surface-elevated text-emerald'
+                            : 'border-border-active bg-surface text-ink-primary hover:border-emerald hover:text-emerald'
+                        }`}
+                      >
+                        <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {isEndorsed ? COPY.summary.endorsedDone : COPY.summary.endorseAction}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
         </section>
       </main>
     </div>

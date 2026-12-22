@@ -1,6 +1,7 @@
 import type { PodMemberDTO, PresenceStatus } from '@syncpod/shared';
-import { PenLine, Sparkles, Target, UserCheck, WifiOff } from 'lucide-react';
+import { PenLine, Target, UserCheck, WifiOff } from 'lucide-react';
 import { COPY } from '@/copy';
+import { SocraticIcon } from '@/components/common';
 
 export type SeatPosition = 'top' | 'right' | 'bottom' | 'left';
 
@@ -60,7 +61,7 @@ function getStatusStyles(status: PresenceStatus, mode: 'radar' | 'timer') {
     case 'ASKING_GEMINI':
       return {
         ringClass: 'border-purple bg-surface-elevated text-purple-text',
-        icon: Sparkles,
+        icon: SocraticIcon,
         label: COPY.cockpit.presence.ASKING_GEMINI,
       };
     case 'DISCONNECTED':

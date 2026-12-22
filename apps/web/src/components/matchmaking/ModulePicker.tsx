@@ -28,6 +28,15 @@ export function ModulePicker({
     [searchQuery, nodes],
   );
   const isFiltering = searchQuery.trim().length > 0;
+  const visibleLeafCount = useMemo(() => {
+    let count = 0;
+    for (const course of visibleNodes) {
+      for (const topic of course.children ?? []) {
+        count += topic.children?.length ?? 0;
+      }
+    }
+    return count;
+  }, [visibleNodes]);
 
   function toggleExpanded(node: ModuleTreeNode): void {
     onSelectNode(node);
@@ -59,9 +68,15 @@ export function ModulePicker({
           value={searchQuery}
           onChange={(ev) => setSearchQuery(ev.target.value)}
           placeholder={COPY.matchmaking.moduleSearchPlaceholder}
-          className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-canvas py-2 pl-9 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+          className="scroll-mb-24 min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-subtle bg-canvas py-2 pl-9 pr-3 text-base text-ink-primary placeholder:text-ink-muted focus:border-primary disabled:opacity-50 sm:text-sm"
         />
       </div>
+
+      {isFiltering && (
+        <p aria-live="polite" className="text-xs text-ink-secondary">
+          {COPY.matchmaking.searchResultsCount(visibleLeafCount)}
+        </p>
+      )}
 
       <div
         role="region"
@@ -69,7 +84,16 @@ export function ModulePicker({
         className="max-h-[290px] overflow-y-auto rounded-[var(--radius-control)] border border-border-subtle bg-canvas p-2"
       >
         {visibleNodes.length === 0 ? (
-          <p className="p-3 text-sm text-ink-secondary">{COPY.matchmaking.emptySearch}</p>
+          <div className="space-y-2.5 p-3">
+            <p className="text-sm text-ink-secondary">{COPY.matchmaking.emptySearch}</p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] border border-border-active bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors duration-200 hover:border-primary"
+            >
+              {COPY.matchmaking.clearSearch}
+            </button>
+          </div>
         ) : (
           <ul className="m-0 list-none space-y-1 p-0">
             {visibleNodes.map((course) => {

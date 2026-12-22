@@ -1,6 +1,7 @@
 import type { PodMemberDTO, PresenceStatus } from '@syncpod/shared';
-import { Crown, PenLine, Sparkles, Target, WifiOff } from 'lucide-react';
+import { Crown, PenLine, Target, WifiOff } from 'lucide-react';
 import { COPY } from '@/copy';
+import { SocraticIcon } from '@/components/common';
 
 export interface MemberRowProps {
   member: PodMemberDTO;
@@ -27,7 +28,7 @@ function getPresenceMeta(status: PresenceStatus) {
     case 'ASKING_GEMINI':
       return {
         label: COPY.cockpit.presence.ASKING_GEMINI,
-        icon: Sparkles,
+        icon: SocraticIcon,
         dotClass: 'bg-purple',
         badgeClass: 'text-purple-text',
       };
@@ -44,7 +45,7 @@ function getPresenceMeta(status: PresenceStatus) {
 export function MemberRow({ member, isCurrentUser = false, compact: _compact = true }: MemberRowProps) {
   const meta = getPresenceMeta(member.status);
   const Icon = meta.icon;
-  const displayName = `${member.name}${isCurrentUser ? ' (Kamu)' : ''}`;
+  const displayName = `${member.name}${isCurrentUser ? ` ${COPY.common.currentUserSuffix}` : ''}`;
 
   return (
     <li

@@ -486,6 +486,18 @@ export class FakeRealtimeClient implements RealtimeClient, FakeStoreClient {
     }
   }
 
+  public jumpToLastSixtySecondsForDemo(podId: string): boolean {
+    const pod = this.store.pods.get(podId);
+    if (!pod || pod.phase === 'COMPLETED' || pod.phase === 'LOBBY') {
+      return false;
+    }
+    pod.pausedRemainingMs = null;
+    pod.phaseEndsAt = this.now() + 55_000;
+    this.persistNow();
+    this.store.broadcast('pod:state', this.toSnapshot(pod));
+    return true;
+  }
+
   public onConnectionStateChange(listener: (state: ConnectionState) => void): Unsubscribe {
     this.connectionListeners.add(listener);
     return () => {
