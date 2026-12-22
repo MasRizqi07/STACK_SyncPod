@@ -1,6 +1,7 @@
 import { CockpitShell } from '@/components/cockpit';
 import { EmptyState } from '@/components/common';
 import { COPY, getErrorCopy } from '@/copy';
+import { getEnv } from '@/env';
 import { getRealtimeMode } from '@/features/realtime/config';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,14 @@ export default async function PodPage({ params }: PodPageProps) {
       }
       throw err;
     }
+
+    return (
+      <CockpitShell
+        podId={podId}
+        realtimeUrl={getEnv().NEXT_PUBLIC_REALTIME_URL}
+        currentUser={{ userId: user.userId, name: user.name }}
+      />
+    );
   }
 
   return <CockpitShell podId={podId} />;

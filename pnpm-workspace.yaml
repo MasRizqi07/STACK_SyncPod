@@ -10,3 +10,7 @@ allowBuilds:
   "@prisma/client": true
   "@prisma/engines": true
   prisma: true
+  protobufjs: false
+
+overrides:
+  yjs: "13.6.33"

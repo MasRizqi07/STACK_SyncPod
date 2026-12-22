@@ -231,6 +231,52 @@ node scripts/lighthouse-2c.mjs
 
 ---
 
+## Final Day Venue Runbook (Offline / LAN)
+
+Panduan ringkas untuk menyalakan SyncPod di laptop venue Bandung tanpa bergantung pada internet (NFR-6) dan pemulihan crash <= 5 menit.
+
+### 1. Menyalakan PostgreSQL & Seed Lokal
+
+```powershell
+# Windows PowerShell
+docker compose up -d postgres
+pnpm db:migrate
+pnpm db:seed
+```
+
+```bash
+# Linux / macOS
+docker compose up -d postgres
+pnpm db:migrate
+pnpm db:seed
+```
+
+### 2. Konfigurasi `.env` untuk LAN Venue
+
+- Set `NEXT_PUBLIC_REALTIME_MODE=real`, `DEMO_MODE=true`, `ALLOW_DEMO_IN_PROD=true` (khusus laptop demo venue), dan `GEMINI_MOCK=true` bila jaringan venue tidak stabil.
+- Set `WEB_ORIGIN=http://<IP_LAN_LAPTOP>:3000` dan `NEXT_PUBLIC_REALTIME_URL=http://<IP_LAN_LAPTOP>:4000`.
+- Pastikan `AUTH_SECRET` dan `REALTIME_JWT_SECRET` masing-masing >= 32 karakter dan berbeda satu sama lain (D39).
+
+### 3. Build & Jalankan Produksi
+
+```powershell
+$env:NEXT_TELEMETRY_DISABLED = "1"
+pnpm -r build
+pnpm --parallel --filter @syncpod/web --filter @syncpod/realtime start
+```
+
+Verifikasi kesiapan:
+- `GET http://localhost:4000/health` mengembalikan `200 {"ok":true,"service":"realtime",...}`.
+- Uji beban lokal NFR-1 (`5 pod x 4 klien = 20 klien`): `node scripts/load-test.mjs` (target `p95 < 200 ms`).
+
+### 4. Pemulihan Cepat Saat Crash (<= 5 Menit)
+
+1. Hentikan proses realtime & web (`Ctrl+C`).
+2. Jalankan ulang `apps/realtime` (`pnpm --filter @syncpod/realtime start`). `PodManager.recoverActivePods()` otomatis memulihkan pod non-`COMPLETED` dari PostgreSQL termasuk catch-up fase dan `yjsState`.
+3. Klien browser yang sedang terbuka otomatis menyambung ulang, menyegarkan JWT realtime, dan menerima snapshot `pod:state` terbaru.
+
+---
+
 ## Tim Pengembang
 
 **Tim Cah Kacawww** — Institut Teknologi Adhi Tama Surabaya (ITATS)  

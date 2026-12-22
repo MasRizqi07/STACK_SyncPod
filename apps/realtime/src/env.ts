@@ -15,6 +15,14 @@ export const realtimeEnvSchema = z
     DEMO_MODE: booleanFlag,
     ALLOW_DEMO_IN_PROD: booleanFlag,
     APP_TIMEZONE: z.string().trim().min(1).default('Asia/Jakarta'),
+    FOCUS_SECONDS: z.coerce.number().int().min(10).max(7200).default(1500),
+    BREAK_SECONDS: z.coerce.number().int().min(5).max(3600).default(300),
+    MAX_ROUNDS: z.coerce.number().int().min(1).max(12).default(4),
+    POD_IDLE_MINUTES: z.coerce.number().int().min(1).max(240).default(15),
+    YJS_MAX_DOC_BYTES: z.coerce.number().int().min(1024).max(2_000_000).default(200_000),
+    GEMINI_MOCK: booleanFlag,
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.8-flash'),
+    GEMINI_API_KEY: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     if (

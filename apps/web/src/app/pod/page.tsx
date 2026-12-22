@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function MatchmakingPage() {
   const isReal = getRealtimeMode() === 'real';
-  const demoModeEnabled = getEnv().DEMO_MODE === 'true';
+  const env = getEnv();
+  const demoModeEnabled = env.DEMO_MODE === 'true';
 
   if (isReal) {
     const { requireSession } = await import('@/lib/session');
@@ -16,6 +17,7 @@ export default async function MatchmakingPage() {
     return (
       <MatchmakingShell
         demoModeEnabled={demoModeEnabled}
+        realtimeUrl={env.NEXT_PUBLIC_REALTIME_URL}
         currentUser={{
           userId: user.userId,
           name: user.name,

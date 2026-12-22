@@ -29,24 +29,47 @@ import {
   formatSummaryDate,
 } from '@/features/summary';
 
+export interface SummaryShellInitialProjection {
+  snapshot: PodSnapshot;
+  notesSnapshot: string;
+  completedAtMs: number;
+  endorsedToUserIds: string[];
+  karmaByUserId?: Record<string, number>;
+}
+
 export interface SummaryShellProps {
   podId: string;
   initialClient?: RealtimeClient;
+  realtimeUrl?: string;
+  currentUserId?: string;
+  initialProjection?: SummaryShellInitialProjection;
 }
 
-export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
+export function SummaryShell({
+  podId,
+  initialClient,
+  realtimeUrl,
+  currentUserId: initialCurrentUserId,
+  initialProjection,
+}: SummaryShellProps) {
   const mode = getRealtimeMode();
   const clientRef = useRef<RealtimeClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [snapshot, setSnapshot] = useState<PodSnapshot | null>(null);
-  const [currentUserId, setCurrentUserId] = useState('');
-  const [notes, setNotes] = useState('');
-  const [completedAtMs, setCompletedAtMs] = useState(() => Date.now());
+  const [snapshot, setSnapshot] = useState<PodSnapshot | null>(
+    () => initialProjection?.snapshot ?? null,
+  );
+  const [currentUserId, setCurrentUserId] = useState(() => initialCurrentUserId ?? '');
+  const [notes, setNotes] = useState(() => initialProjection?.notesSnapshot ?? '');
+  const [completedAtMs, setCompletedAtMs] = useState(
+    () => initialProjection?.completedAtMs ?? Date.now(),
+  );
   const [connectionState, setConnectionState] = useState<ConnectionState>('connected');
   const [notFound, setNotFound] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [endorsedUserIds, setEndorsedUserIds] = useState<Set<string>>(() => new Set());
+  const [endorsedUserIds, setEndorsedUserIds] = useState<Set<string>>(
+    () => new Set(initialProjection?.endorsedToUserIds ?? []),
+  );
   const [endorsingUserId, setEndorsingUserId] = useState<string | null>(null);
   const [endorseError, setEndorseError] = useState<string | null>(null);
 
@@ -62,43 +85,57 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'fake' && !initialClient) {
-      return;
-    }
-
-    const client = initialClient ?? getSharedFakeRealtimeClient();
-    clientRef.current = client;
     let disposed = false;
+    let unsubConn: (() => void) | null = null;
 
-    const unsubConn = client.onConnectionStateChange((next) => {
-      setConnectionState(next);
-    });
-
-    const loadSummary = async () => {
-      setConnectionState(client.getConnectionState());
-      const ack = await client.podJoin({ podId });
+    const attachClient = (client: RealtimeClient) => {
       if (disposed) return;
-      if (!ack.ok) {
-        setNotFound(true);
+      clientRef.current = client;
+      unsubConn = client.onConnectionStateChange((next) => {
+        setConnectionState(next);
+      });
+
+      if (initialProjection) {
+        setConnectionState(client.getConnectionState());
         return;
       }
-      setCurrentUserId(client.getCurrentUserId());
-      setSnapshot(ack.data);
-      setNotes(client.getNotes(podId));
-      setCompletedAtMs(ack.data.serverNow || Date.now());
+
+      const loadSummary = async () => {
+        setConnectionState(client.getConnectionState());
+        const ack = await client.podJoin({ podId });
+        if (disposed) return;
+        if (!ack.ok) {
+          setNotFound(true);
+          return;
+        }
+        setCurrentUserId(initialCurrentUserId || client.getCurrentUserId());
+        setSnapshot(ack.data);
+        setNotes(client.getNotes(podId));
+        setCompletedAtMs(ack.data.serverNow || Date.now());
+      };
+
+      void loadSummary();
     };
 
-    void loadSummary();
+    if (initialClient) {
+      queueMicrotask(() => attachClient(initialClient));
+    } else if (mode === 'fake') {
+      queueMicrotask(() => attachClient(getSharedFakeRealtimeClient()));
+    } else if (realtimeUrl) {
+      void import('@/features/realtime/real-session').then((mod) => {
+        attachClient(mod.getSharedRealRealtimeClient(realtimeUrl, initialCurrentUserId));
+      });
+    }
 
     return () => {
       disposed = true;
-      unsubConn();
+      unsubConn?.();
       clientRef.current = null;
       if (toastTimerRef.current !== null) {
         clearTimeout(toastTimerRef.current);
       }
     };
-  }, [initialClient, mode, podId]);
+  }, [initialClient, initialCurrentUserId, initialProjection, mode, podId, realtimeUrl]);
 
   function handleDownloadMarkdown(): void {
     if (!snapshot) return;
@@ -154,7 +191,7 @@ export function SummaryShell({ podId, initialClient }: SummaryShellProps) {
     showToast(COPY.summary.endorseToast);
   }
 
-  if (mode !== 'fake' && !initialClient) {
+  if (mode !== 'fake' && !initialClient && !initialProjection && !realtimeUrl) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-12">
         <EmptyState

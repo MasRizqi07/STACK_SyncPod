@@ -20,3 +20,4 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 export { AuthzError, assertPodLeader, assertPodMember, type AuthzErrorCode } from './authz.js';
+export { getPodSummaryProjection, type SummaryProjection } from './summary.js';

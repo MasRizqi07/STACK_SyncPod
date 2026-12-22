@@ -11,11 +11,18 @@ import { MarkdownPreview } from './MarkdownPreview';
 
 const externalSyncAnnotation = Annotation.define<boolean>();
 
+export interface ScratchpadYjsConfig {
+  realtimeUrl: string;
+  podId: string;
+  userName?: string;
+}
+
 export interface ScratchpadEditorProps {
   value: string;
   onChange: (nextValue: string) => void;
   onTypingActivity?: () => void;
   readOnly?: boolean;
+  yjsConfig?: ScratchpadYjsConfig;
 }
 
 const syncPodEditorTheme = EditorView.theme(
@@ -80,10 +87,13 @@ export function ScratchpadEditor({
   onChange,
   onTypingActivity,
   readOnly = false,
+  yjsConfig,
 }: ScratchpadEditorProps) {
   const [activeTab, setActiveTab] = useState<'write' | 'preview'>('write');
+  const [yjsReady, setYjsReady] = useState(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const yjsClientRef = useRef<import('@/features/realtime/yjs-provider').YjsSyncClient | null>(null);
   const onChangeRef = useRef(onChange);
   const onTypingRef = useRef(onTypingActivity);
 
@@ -92,53 +102,118 @@ export function ScratchpadEditor({
     onTypingRef.current = onTypingActivity;
   });
 
+  // Hydrate Yjs CRDT WebSocket sync in real mode (Phase 6, DESIGN B8).
+  useEffect(() => {
+    if (!yjsConfig) return;
+    let cancelled = false;
+
+    void import('@/features/realtime/yjs-provider').then(({ YjsSyncClient }) => {
+      if (cancelled) return;
+      const client = new YjsSyncClient({
+        baseUrl: yjsConfig.realtimeUrl,
+        podId: yjsConfig.podId,
+        userName: yjsConfig.userName,
+        fetchToken: async () => {
+          const res = await fetch('/api/realtime/token', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          if (!res.ok) throw new Error('Token fetch failed');
+          const data = (await res.json()) as { token?: string };
+          if (!data.token) throw new Error('Empty token');
+          return data.token;
+        },
+      });
+      yjsClientRef.current = client;
+      const observer = () => {
+        onChangeRef.current(client.text.toString());
+      };
+      client.text.observe(observer);
+      setYjsReady(true);
+
+      return () => {
+        client.text.unobserve(observer);
+      };
+    });
+
+    return () => {
+      cancelled = true;
+      setYjsReady(false);
+      if (yjsClientRef.current) {
+        yjsClientRef.current.dispose();
+        yjsClientRef.current = null;
+      }
+    };
+  }, [yjsConfig]);
+
   useEffect(() => {
     const container = hostRef.current;
     if (!container || activeTab !== 'write') {
       return;
     }
 
-    const state = EditorState.create({
-      doc: value,
-      extensions: [
-        basicSetup,
-        markdown(),
-        EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': COPY.cockpit.panelNotes }),
-        EditorState.readOnly.of(readOnly),
-        placeholder(COPY.cockpit.notesEmpty),
-        syncPodEditorTheme,
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) {
-            return;
-          }
-          const isExternalOnly = update.transactions.every((tr) =>
-            Boolean(tr.annotation(externalSyncAnnotation)),
-          );
-          if (isExternalOnly) {
-            return;
-          }
-          onChangeRef.current(update.state.doc.toString());
-          onTypingRef.current?.();
-        }),
-      ],
-    });
+    let destroyed = false;
 
-    const view = new EditorView({
-      state,
-      parent: container,
-    });
-    viewRef.current = view;
+    const mountEditor = async () => {
+      const yjsClient = yjsConfig && yjsReady ? yjsClientRef.current : null;
+      const collabExtensions = [];
+      if (yjsClient) {
+        const { yCollab } = await import('y-codemirror.next');
+        if (destroyed) return;
+        collabExtensions.push(yCollab(yjsClient.text, yjsClient.awareness));
+      }
+
+      const state = EditorState.create({
+        doc: yjsClient ? yjsClient.text.toString() : value,
+        extensions: [
+          basicSetup,
+          markdown(),
+          EditorView.lineWrapping,
+          EditorView.contentAttributes.of({ 'aria-label': COPY.cockpit.panelNotes }),
+          EditorState.readOnly.of(readOnly),
+          placeholder(COPY.cockpit.notesEmpty),
+          syncPodEditorTheme,
+          ...collabExtensions,
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged) {
+              return;
+            }
+            const isExternalOnly = update.transactions.every((tr) =>
+              Boolean(tr.annotation(externalSyncAnnotation)),
+            );
+            if (isExternalOnly) {
+              return;
+            }
+            if (!yjsClient) {
+              onChangeRef.current(update.state.doc.toString());
+            }
+            onTypingRef.current?.();
+          }),
+        ],
+      });
+
+      if (destroyed) return;
+      const view = new EditorView({
+        state,
+        parent: container,
+      });
+      viewRef.current = view;
+    };
+
+    void mountEditor();
 
     return () => {
-      view.destroy();
+      destroyed = true;
+      viewRef.current?.destroy();
       viewRef.current = null;
     };
     // Initial doc and readOnly recreate editor cleanly when toggling between write and preview.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, readOnly]);
+  }, [activeTab, readOnly, yjsReady]);
 
   useEffect(() => {
+    if (yjsConfig) return;
     const view = viewRef.current;
     if (!view || activeTab !== 'write') {
       return;
@@ -150,7 +225,7 @@ export function ScratchpadEditor({
         annotations: externalSyncAnnotation.of(true),
       });
     }
-  }, [value, activeTab]);
+  }, [value, activeTab, yjsConfig]);
 
   return (
     <section

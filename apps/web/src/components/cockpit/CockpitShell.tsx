@@ -48,6 +48,11 @@ import { ScratchpadEditor } from './ScratchpadEditor';
 export interface CockpitShellProps {
   podId: string;
   initialClient?: RealtimeClient;
+  realtimeUrl?: string;
+  currentUser?: {
+    userId: string;
+    name: string;
+  };
 }
 
 type MobileTab = 'notes' | 'queue' | 'guide' | 'pod';
@@ -57,7 +62,12 @@ function formatPodCode(podId: string): string {
   return cleaned || podId;
 }
 
-export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
+export function CockpitShell({
+  podId,
+  initialClient,
+  realtimeUrl,
+  currentUser,
+}: CockpitShellProps) {
   const router = useRouter();
   const mode = getRealtimeMode();
   const clientRef = useRef<RealtimeClient | null>(null);
@@ -114,126 +124,135 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'fake' && !initialClient) {
-      return;
-    }
-
-    const client = initialClient ?? getSharedFakeRealtimeClient();
-    clientRef.current = client;
     let disposed = false;
-    queueMicrotask(() => {
-      if (!disposed) {
-        setFakeDemoClient(client instanceof FakeRealtimeClient ? client : null);
-      }
-    });
+    let recalibrateTimer: ReturnType<typeof setInterval> | null = null;
+    let unsubscribeConnection: (() => void) | null = null;
+    let unsubscribePod: (() => void) | null = null;
+    let unsubscribePresence: (() => void) | null = null;
+    let unsubscribeQueue: (() => void) | null = null;
+    let unsubscribeSocraticResult: (() => void) | null = null;
+    let unsubscribeSocraticError: (() => void) | null = null;
+    let unsubscribeNotes: (() => void) | null = null;
 
-    const calibrateClock = async () => {
-      const samples: ClockSample[] = [];
-      for (let i = 0; i < CLOCK_SAMPLE_COUNT; i += 1) {
-        const t0 = Date.now();
-        const res = await client.timePing({ t0 });
-        const t1 = Date.now();
-        if (disposed) return;
-        if (res.ok) {
-          samples.push(computeClockSample(res.data.t0, res.data.serverNow, t1));
-        }
-      }
-      if (!disposed && samples.length > 0) {
-        setOffsetMs(selectBestClockSample(samples).offsetMs);
-      }
-    };
-
-    const unsubscribeConnection = client.onConnectionStateChange((nextState) => {
-      setConnectionState(nextState);
-    });
-
-    const unsubscribePod = client.on('pod:state', (nextSnapshot) => {
-      if (nextSnapshot.podId === podId) {
-        setSnapshot(nextSnapshot);
-        setNowMs(Date.now());
-      }
-    });
-
-    const unsubscribePresence = client.on('presence:update', ({ userId, status }) => {
-      setSnapshot((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          members: prev.members.map((m) => (m.userId === userId ? { ...m, status } : m)),
-        };
-      });
-    });
-
-    const unsubscribeQueue = client.on('queue:update', ({ questions }) => {
-      setSnapshot((prev) => (prev ? { ...prev, questions } : prev));
-    });
-
-    const unsubscribeSocraticResult = client.on('socratic:result', ({ questionId, hint }) => {
-      setAskingQuestionId((current) => (current === questionId ? null : current));
-      setGuideError(null);
-      setSnapshot((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          questions: prev.questions.map((q) =>
-            q.id === questionId ? { ...q, aiHint: hint } : q,
-          ),
-        };
-      });
-    });
-
-    const unsubscribeSocraticError = client.on('socratic:error', ({ questionId, code }) => {
-      setAskingQuestionId((current) => (current === questionId ? null : current));
-      setGuideError(getErrorCopy(code).message);
-    });
-
-    const unsubscribeNotes = client.subscribeNotes(podId, (nextNotes) => {
-      setNotes(nextNotes);
-    });
-
-    const bootstrap = async () => {
-      setConnectionState(client.getConnectionState());
-      const joinAck = await client.podJoin({ podId });
+    const attachClient = (client: RealtimeClient) => {
       if (disposed) return;
-      if (!joinAck.ok) {
-        setNotFound(true);
-        return;
-      }
-      setCurrentUserId(client.getCurrentUserId());
-      setSnapshot(joinAck.data);
-      setNotes(client.getNotes(podId));
-      setNowMs(Date.now());
-      if (joinAck.data.questions[0]) {
-        setSelectedQuestionId(joinAck.data.questions[0].id);
-      }
-      await calibrateClock();
+      clientRef.current = client;
+      setFakeDemoClient(client instanceof FakeRealtimeClient ? client : null);
+
+      const calibrateClock = async () => {
+        const samples: ClockSample[] = [];
+        for (let i = 0; i < CLOCK_SAMPLE_COUNT; i += 1) {
+          const t0 = Date.now();
+          const res = await client.timePing({ t0 });
+          const t1 = Date.now();
+          if (disposed) return;
+          if (res.ok) {
+            samples.push(computeClockSample(res.data.t0, res.data.serverNow, t1));
+          }
+        }
+        if (!disposed && samples.length > 0) {
+          setOffsetMs(selectBestClockSample(samples).offsetMs);
+        }
+      };
+
+      unsubscribeConnection = client.onConnectionStateChange((nextState) => {
+        setConnectionState(nextState);
+      });
+
+      unsubscribePod = client.on('pod:state', (nextSnapshot) => {
+        if (nextSnapshot.podId === podId) {
+          setSnapshot(nextSnapshot);
+          setNowMs(Date.now());
+        }
+      });
+
+      unsubscribePresence = client.on('presence:update', ({ userId, status }) => {
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            members: prev.members.map((m) => (m.userId === userId ? { ...m, status } : m)),
+          };
+        });
+      });
+
+      unsubscribeQueue = client.on('queue:update', ({ questions }) => {
+        setSnapshot((prev) => (prev ? { ...prev, questions } : prev));
+      });
+
+      unsubscribeSocraticResult = client.on('socratic:result', ({ questionId, hint }) => {
+        setAskingQuestionId((current) => (current === questionId ? null : current));
+        setGuideError(null);
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            questions: prev.questions.map((q) =>
+              q.id === questionId ? { ...q, aiHint: hint } : q,
+            ),
+          };
+        });
+      });
+
+      unsubscribeSocraticError = client.on('socratic:error', ({ questionId, code }) => {
+        setAskingQuestionId((current) => (current === questionId ? null : current));
+        setGuideError(getErrorCopy(code).message);
+      });
+
+      unsubscribeNotes = client.subscribeNotes(podId, (nextNotes) => {
+        setNotes(nextNotes);
+      });
+
+      const bootstrap = async () => {
+        setConnectionState(client.getConnectionState());
+        const joinAck = await client.podJoin({ podId });
+        if (disposed) return;
+        if (!joinAck.ok) {
+          setNotFound(true);
+          return;
+        }
+        setCurrentUserId(currentUser?.userId || client.getCurrentUserId());
+        setSnapshot(joinAck.data);
+        setNotes(client.getNotes(podId));
+        setNowMs(Date.now());
+        if (joinAck.data.questions[0]) {
+          setSelectedQuestionId(joinAck.data.questions[0].id);
+        }
+        await calibrateClock();
+      };
+
+      void bootstrap();
+
+      recalibrateTimer = setInterval(() => {
+        void calibrateClock();
+      }, CLOCK_RECALIBRATE_MS);
     };
 
-    void bootstrap();
-
-    const recalibrateTimer = setInterval(() => {
-      void calibrateClock();
-    }, CLOCK_RECALIBRATE_MS);
+    if (initialClient) {
+      queueMicrotask(() => attachClient(initialClient));
+    } else if (mode === 'fake') {
+      queueMicrotask(() => attachClient(getSharedFakeRealtimeClient()));
+    } else if (realtimeUrl) {
+      void import('@/features/realtime/real-session').then((mod) => {
+        attachClient(mod.getSharedRealRealtimeClient(realtimeUrl, currentUser?.userId));
+      });
+    }
 
     return () => {
       disposed = true;
-      clearInterval(recalibrateTimer);
-      if (typingTimerRef.current !== null) {
-        clearTimeout(typingTimerRef.current);
-      }
-      if (toastTimerRef.current !== null) {
-        clearTimeout(toastTimerRef.current);
-      }
-      unsubscribeConnection();
-      unsubscribePod();
-      unsubscribePresence();
-      unsubscribeQueue();
-      unsubscribeSocraticResult();
-      unsubscribeSocraticError();
-      unsubscribeNotes();
+      if (recalibrateTimer !== null) clearInterval(recalibrateTimer);
+      if (typingTimerRef.current !== null) clearTimeout(typingTimerRef.current);
+      if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+      unsubscribeConnection?.();
+      unsubscribePod?.();
+      unsubscribePresence?.();
+      unsubscribeQueue?.();
+      unsubscribeSocraticResult?.();
+      unsubscribeSocraticError?.();
+      unsubscribeNotes?.();
       clientRef.current = null;
     };
-  }, [initialClient, mode, podId]);
+  }, [currentUser?.userId, initialClient, mode, podId, realtimeUrl]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -432,7 +451,7 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
     }
   }
 
-  if (mode !== 'fake' && !initialClient) {
+  if (mode !== 'fake' && !initialClient && !realtimeUrl) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-12">
         <EmptyState
@@ -738,6 +757,15 @@ export function CockpitShell({ podId, initialClient }: CockpitShellProps) {
               onChange={handleNotesChange}
               onTypingActivity={handleTypingActivity}
               readOnly={controlsDisabled}
+              yjsConfig={
+                mode === 'real' && realtimeUrl && !initialClient
+                  ? {
+                      realtimeUrl,
+                      podId,
+                      userName: currentUser?.name,
+                    }
+                  : undefined
+              }
             />
           </div>
 

@@ -33,6 +33,7 @@ import { ModulePicker } from './ModulePicker';
 export interface MatchmakingShellProps {
   demoModeEnabled: boolean;
   initialClient?: RealtimeClient;
+  realtimeUrl?: string;
   currentUser?: {
     userId: string;
     name: string;
@@ -57,6 +58,7 @@ const WINDOW_OPTIONS: readonly RadioChipOption<WindowPreset>[] = [
 export function MatchmakingShell({
   demoModeEnabled,
   initialClient,
+  realtimeUrl,
   currentUser,
   signOutAction,
 }: MatchmakingShellProps) {
@@ -84,21 +86,21 @@ export function MatchmakingShell({
   const [isReplyingOffer, setIsReplyingOffer] = useState(false);
 
   useEffect(() => {
-    if (mode !== 'fake' && !initialClient) {
-      return;
-    }
-
-    const client = initialClient ?? getSharedFakeRealtimeClient();
-    clientRef.current = client;
-
     let cancelled = false;
-    queueMicrotask(() => {
+    let unsubConn: (() => void) | null = null;
+    let unsubUpdate: (() => void) | null = null;
+    let unsubFallback: (() => void) | null = null;
+    let unsubFound: (() => void) | null = null;
+    let matchTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const attachClient = (client: RealtimeClient) => {
       if (cancelled) return;
+      clientRef.current = client;
       setConnectionState(client.getConnectionState());
       if (client instanceof FakeRealtimeClient) {
         setActivePodId(client.getActivePodId());
       }
-      if (typeof window !== 'undefined') {
+      if (mode === 'fake' && typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         if (params.get('scenario') === 'fallback') {
           setIsSearching(true);
@@ -110,42 +112,51 @@ export function MatchmakingShell({
           });
         }
       }
-    });
 
-    const unsubConn = client.onConnectionStateChange((next) => {
-      setConnectionState(next);
-    });
+      unsubConn = client.onConnectionStateChange((next) => {
+        setConnectionState(next);
+      });
 
-    const unsubUpdate = client.on('match:update', (ev) => {
-      setSeatsCount(ev.seats);
-    });
+      unsubUpdate = client.on('match:update', (ev) => {
+        setSeatsCount(ev.seats);
+      });
 
-    const unsubFallback = client.on('match:fallback-offer', (ev) => {
-      setFallbackOffer(ev);
-      setNowMs(Date.now());
-    });
+      unsubFallback = client.on('match:fallback-offer', (ev) => {
+        setFallbackOffer(ev);
+        setNowMs(Date.now());
+      });
 
-    let matchTimer: ReturnType<typeof setTimeout> | null = null;
-    const unsubFound = client.on('match:found', (ev) => {
-      setFallbackOffer(null);
-      setSeatsCount(4);
-      setIsMatched(true);
-      matchTimer = setTimeout(() => {
-        setIsSearching(false);
-        router.push(`/pod/${ev.podId}`);
-      }, 600);
-    });
+      unsubFound = client.on('match:found', (ev) => {
+        setFallbackOffer(null);
+        setSeatsCount(4);
+        setIsMatched(true);
+        matchTimer = setTimeout(() => {
+          setIsSearching(false);
+          router.push(`/pod/${ev.podId}`);
+        }, 600);
+      });
+    };
+
+    if (initialClient) {
+      queueMicrotask(() => attachClient(initialClient));
+    } else if (mode === 'fake') {
+      queueMicrotask(() => attachClient(getSharedFakeRealtimeClient()));
+    } else if (realtimeUrl) {
+      void import('@/features/realtime/real-session').then((mod) => {
+        attachClient(mod.getSharedRealRealtimeClient(realtimeUrl, currentUser?.userId));
+      });
+    }
 
     return () => {
       cancelled = true;
       if (matchTimer) clearTimeout(matchTimer);
-      unsubConn();
-      unsubUpdate();
-      unsubFallback();
-      unsubFound();
+      unsubConn?.();
+      unsubUpdate?.();
+      unsubFallback?.();
+      unsubFound?.();
       clientRef.current = null;
     };
-  }, [initialClient, mode, router]);
+  }, [currentUser?.userId, initialClient, mode, realtimeUrl, router]);
 
   useEffect(() => {
     if (!fallbackOffer && windowPreset !== 'CUSTOM') {
@@ -235,8 +246,12 @@ export function MatchmakingShell({
 
     if (!ack.ok) {
       setSubmitError(getErrorCopy(ack.error.code).message);
-      if (ack.error.code === 'ALREADY_IN_POD' && client instanceof FakeRealtimeClient) {
-        setActivePodId(client.getActivePodId());
+      if (ack.error.code === 'ALREADY_IN_POD') {
+        if (client instanceof FakeRealtimeClient) {
+          setActivePodId(client.getActivePodId());
+        } else if (ack.error.message.trim().length > 0) {
+          setActivePodId(ack.error.message.trim());
+        }
       }
       return;
     }
@@ -290,7 +305,7 @@ export function MatchmakingShell({
   const displayUserSubtitle =
     currentUser?.universityName ?? currentUser?.email ?? DEMO_CURRENT_USER.universityName;
 
-  if (mode !== 'fake' && !initialClient) {
+  if (mode !== 'fake' && !initialClient && !realtimeUrl) {
     return (
       <div className="min-h-screen bg-canvas text-ink-primary">
         <header className="border-b border-border-subtle bg-surface">
